@@ -1,0 +1,6 @@
+# graft's local graph cache â€” regenerable, not committed (run `graft build`).
+/graft/
+# local tool state (not skill source)
+.claude/
+.planning/
+.workbuddy-ai/
