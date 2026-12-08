@@ -72,7 +72,7 @@ Then go back to Step 1 with a new backup, read the changed files again, and writ
 - A file that was staged and then edited again (`MM`) merges both sets of changes into one unstaged diff once it is unstaged, so its hunks and line numbers no longer match the ones in the plan. Read its diff again before building any patch for it.
 - A staged mode change (`mode change 100644 => 100755` in `git diff --cached --summary`) can be lost by unstaging it. With `core.filemode=false`, the default on Windows, git ignores the file's mode on disk, so once the change is out of the index nothing in `git status` or `git diff` shows it, and `git add` exits 0 and stages nothing. Only `original-staged.patch` still records it. Stage it again as the table below says.
 
-`original-staged.patch` keeps a copy, and each change gets staged again when its group's turn comes.
+`original-staged.patch` keeps a copy, and each change gets staged again when its group's turn comes. Unstaging changes what a later `git add` stages: `git add -- <path>` stages the working file whole, so if that file was edited after its hunks were classified (a hand-edited patch that was applied to the index only, or any other edit), staging it whole would commit that edit too. Before staging any file whole, confirm its working content still matches the diff you classified: run a fresh `git diff -- <path>` (and `git diff --cached -- <path>` for a partially staged file) and read it, rather than trusting the plan's hunk list. If the content differs from what you classified, re-classify the difference before staging.
 
 ## For each group
 
