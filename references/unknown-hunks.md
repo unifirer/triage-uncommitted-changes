@@ -18,7 +18,7 @@ If the user can't say, gather evidence, most reliable first:
 
 Isolate the hunk the way `references/patch-editing.md` does: write a fresh `git diff <pf> --output=... -- <path>` and keep the header lines plus only the `@@` block under test, with its `+` number fixed as that file explains. Patches saved before the known commits no longer match the index, so always regenerate. Then test it in a scratch worktree at the current HEAD, created as in `references/committing-groups.md` but without applying anything:
 
-1. Run the tests in the worktree for a baseline. Copy in any untracked or ignored files the tests need first.
+1. Run the tests in the worktree for a baseline. Copy in any untracked or ignored files the tests need first. Delete any bytecode cache (`__pycache__` and similar) before this run and again before the patched run in step 2, or a stale cache can make the patched run report the baseline behavior. See `references/committing-groups.md`.
 2. Apply the hunk with `git -C "<worktree>" apply <af> --recount "<absolute path to the patch>"` and run the tests again.
 3. Revert the hunk with `git -C "<worktree>" apply <af> --recount -R "<absolute path to the patch>"` to return to baseline. Reverting leaves the copied-in files in place.
 
