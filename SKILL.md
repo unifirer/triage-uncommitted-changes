@@ -29,7 +29,7 @@ Placeholders:
 | `<backup>` | The backup folder |
 | `<worktree>` | The scratch worktree |
 | `<group>` | A short slug for one commit's worth of changes |
-| `<pf>` | The patch flags `--binary --unified=3 --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short`. Put them in every `git diff` that writes a patch file. In bash each block writes them out in full. A literal `<pf>` or a quoted `"$pf"` reaches git as one word and fails. |
+| `<pf>` | The patch flags `--binary --unified=3 --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short`. Put them in every `git diff` that writes a patch file. In bash each block writes them out in full. A quoted `"$pf"` reaches git as one word and fails; a literal unquoted `<pf>` is worse, it parses as input redirection from a file named `pf` and the command never runs. |
 | `<af>` | The apply flag `--whitespace=nowarn`. Put it in every `git apply`. |
 
 Quote every path you substitute for a placeholder, and quote `<repo>`, `<backup>`, `<worktree>` and `$t` in bash: a path with a space otherwise splits into two arguments, and a redirect such as `> $t/status-before.txt` fails with "ambiguous redirect" before git runs. Never quote a flags block: in bash write the `<pf>` and `<af>` flags in full wherever a block shows them, and in PowerShell splat the arrays with `@pf` and `@af` as below.

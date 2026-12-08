@@ -193,8 +193,11 @@ bash:
 
 ```
 t="$(git rev-parse --absolute-git-dir)/triage"; mkdir -p "$t"
-git -c core.quotepath=true status --short -uall | awk '!/^(\?\?|!!)/ { sub(/^.../, ""); n = sp($0); for (i = 1; i <= n; i++) print a[i] } function sp(s,   j, c, r) { if (substr(s,1,1) == "\"") { j = 2; while (j <= length(s)) { c = substr(s,j,1); if (c == "\\") { j += 2; continue } if (c == "\"") break; j++ } if (j <= length(s)) { r = substr(s, j+1); if (r ~ /^ -> /) { a[1] = substr(s,1,j); a[2] = substr(r,5); return 2 } } a[1] = s; return 1 } j = index(s, " -> "); if (j > 0) { a[1] = substr(s,1,j-1); a[2] = substr(s,j+4); return 2 } a[1] = s; return 1 }' | sed 's/^"//; s/"$//' > "$t/stale-status.txt"
-{ git -c core.quotepath=true diff --no-renames --name-only; git -c core.quotepath=true diff --cached --no-renames --name-only; } | sed 's/^"//; s/"$//' > "$t/stale-diff.txt"
+git -c core.quotepath=true status --short -uall | awk '!/^(\?\?|!!)/ { sub(/^.../, ""); n = sp($0); for (i = 1; i <= n; i++) print a[i] } function sp(s,   j, c, r) { if (substr(s,1,1) == "\"") { j = 2; while (j <= length(s)) { c = substr(s,j,1); if (c == "\\") { j += 2; continue } if (c == "\"") break; j++ } if (j <= length(s)) { r = substr(s, j+1); if (r ~ /^ -> /) { a[1] = substr(s,1,j); a[2] = substr(r,5); return 2 } } a[1] = s; return 1 } j = index(s, " -> "); if (j > 0) { a[1] = substr(s,1,j-1); a[2] = substr(s,j+4); return 2 } a[1] = s; return 1 }' > "$t/stale-status-raw.txt"
+{ git -c core.quotepath=true diff --no-renames --name-only; git -c core.quotepath=true diff --cached --no-renames --name-only; } > "$t/stale-diff-raw.txt"
+unq() { case "$1" in '"'*) p=$(printf '%b' "${1:1:-1}");; *) p=$1;; esac; }
+: > "$t/stale-status.txt"; while IFS= read -r q; do unq "$q"; printf '%s\n' "$p" >> "$t/stale-status.txt"; done < "$t/stale-status-raw.txt"
+: > "$t/stale-diff.txt"; while IFS= read -r q; do unq "$q"; printf '%s\n' "$p" >> "$t/stale-diff.txt"; done < "$t/stale-diff-raw.txt"
 grep -vxFf "$t/stale-diff.txt" "$t/stale-status.txt" > "$t/stale-entries.txt" || true
 while IFS= read -r p; do
   w=$(git hash-object -- "$p" 2>/dev/null); i=$(git rev-parse -q --verify ":$p"); h=$(git rev-parse -q --verify "HEAD:$p")
@@ -206,8 +209,8 @@ done < "$t/stale-entries.txt"
 PowerShell:
 
 ```
-$st = @(git -c core.quotepath=true status --short -uall | Where-Object { $_ -notmatch '^(\?\?|!!)' } | ForEach-Object { $line = $_.Substring(3); if ($line -match '^("(?:\\.|[^"\\])*") -> (.+)$') { $matches[1]; $matches[2] } elseif ($line -match '^([^\s"]\S*) -> (.+)$') { $matches[1]; $matches[2] } else { $line } } | ForEach-Object { if ($_.Length -ge 2 -and $_.StartsWith('"') -and $_.EndsWith('"')) { $_.Substring(1, $_.Length - 2) } else { $_ } })
-$df = @(@(git -c core.quotepath=true diff --no-renames --name-only) + @(git -c core.quotepath=true diff --cached --no-renames --name-only) | ForEach-Object { if ($_.Length -ge 2 -and $_.StartsWith('"') -and $_.EndsWith('"')) { $_.Substring(1, $_.Length - 2) } else { $_ } })
+$st = @(git -c core.quotepath=true status --short -uall | Where-Object { $_ -notmatch '^(\?\?|!!)' } | ForEach-Object { $line = $_.Substring(3); if ($line -match '^("(?:\\.|[^"\\])*") -> (.+)$') { $matches[1]; $matches[2] } elseif ($line -match '^([^\s"]\S*) -> (.+)$') { $matches[1]; $matches[2] } else { $line } } | ForEach-Object { ConvertFrom-GitQuoted $_ })
+$df = @(@(git -c core.quotepath=true diff --no-renames --name-only) + @(git -c core.quotepath=true diff --cached --no-renames --name-only) | ForEach-Object { ConvertFrom-GitQuoted $_ })
 $none = $true
 foreach ($p in @($st | Where-Object { $_ -cnotin $df })) {
   $none = $false
@@ -217,7 +220,7 @@ foreach ($p in @($st | Where-Object { $_ -cnotin $df })) {
 if ($none) { "none: every changed path in status has a diff" }
 ```
 
-The block compares names, so it drops the opening and closing quote only when a name is wrapped in both (PowerShell checks `StartsWith` and `EndsWith` before stripping those two characters; it does not trim every quote character at either end, which would also strip a real quote that is part of an unquoted-looking name). Both shells drop the quotes that status puts around a name with a space and that a diff doesn't. It uses `--no-renames` so that both halves of a staged rename appear on the diff side, and it skips untracked and ignored entries, which have no diff by nature. Both shells read `git status` live rather than `status-before.txt`, because the inventory runs before "Record the state" writes that file, and a check that read it here would find nothing and report every path as checked. Splitting a status line into paths is quote-aware: when the first half is quoted, the splitter scans to its closing quote (honouring `\` escapes) and then expects ` -> `, so a mixed pair such as `R  "a b.txt" -> plain.txt`, where only one half needs quotes, still gives two paths; an unquoted pair splits on the first ` -> `; anything else is one path, because a path that itself contains ` -> ` is quoted by status and must stay one path, not two phantom ones.
+The block compares names in unquoted form on both sides: status quotes a name with a space and escapes non-ASCII bytes as octal (`"caf\303\251.txt"`), while `diff --name-only` quotes only where needed, so both lists are unquoted first (bash `printf '%b'` on the quoted form, PowerShell `ConvertFrom-GitQuoted` from SKILL.md) and the unquoted name is what `hash-object` and `rev-parse` receive. Stripping the outer quotes alone would leave the octal escapes as literal backslashes, `hash-object` would fail to open the file, and every stale non-ASCII path would print `CHECK BY HAND`. It uses `--no-renames` so that both halves of a staged rename appear on the diff side, and it skips untracked and ignored entries, which have no diff by nature. Both shells read `git status` live rather than `status-before.txt`, because the inventory runs before "Record the state" writes that file, and a check that read it here would find nothing and report every path as checked. Splitting a status line into paths is quote-aware: when the first half is quoted, the splitter scans to its closing quote (honouring `\` escapes) and then expects ` -> `, so a mixed pair such as `R  "a b.txt" -> plain.txt`, where only one half needs quotes, still gives two paths; an unquoted pair splits on the first ` -> `; anything else is one path, because a path that itself contains ` -> ` is quoted by status and must stay one path, not two phantom ones.
 
 Each one covers something the others miss:
 
@@ -231,7 +234,7 @@ Each one covers something the others miss:
 - The stash and worktree lists matter because a change may already be parked somewhere else.
 - `git submodule status` prints nothing when the repo has no submodules, and the `core.autocrlf` check prints nothing when the setting is unset.
 - `git ls-files -v` marks each tracked file with a flag letter. Files flagged `h` (assume-unchanged) or `S` (skip-worktree) have edits that git hides from every other command here, and the filter above lists only those. Report them and leave the flags alone. In a sparse checkout, many `S` files are normal.
-- A path that status lists as changed but that appears in neither `git diff` nor `git diff --cached` has no change to show. When its worktree, index and HEAD blobs are all the same, the block above prints `stale entry`: the status line is stale and nothing differs, so label the path Noise, stage nothing for it, and expect it to still be in `git status` at the end. It was seen on Git for Windows with `core.fscache=true`, and `git update-index --really-refresh` and touching the file did not clear it, so don't try to clear it. `CHECK BY HAND` means something else is going on, so look before labeling it. A submodule with untracked content is listed that way, because status flags it and a diff doesn't, and so is a stale entry with a non-ASCII name, which the block can't pass to git.
+- A path that status lists as changed but that appears in neither `git diff` nor `git diff --cached` has no change to show. When its worktree, index and HEAD blobs are all the same, the block above prints `stale entry`: the status line is stale and nothing differs, so label the path Noise, stage nothing for it, and expect it to still be in `git status` at the end. It was seen on Git for Windows with `core.fscache=true`, and `git update-index --really-refresh` and touching the file did not clear it, so don't try to clear it. `CHECK BY HAND` means something else is going on, so look before labeling it. A submodule with untracked content is listed that way, because status flags it and a diff doesn't.
 
 ### Record the state
 
@@ -316,7 +319,7 @@ Label each hunk as one of three kinds:
 
 If a file mixes real changes with line-ending churn, the churn is spread across its hunks. Don't normalize the line endings to clean that up, because normalizing rewrites every line and hides the real change. Report the file and ask the user how to proceed.
 
-Group hunks by reason, not by file, because two hunks in one file often belong to different commits. Each group must build and pass tests on its own. If two groups only work together, merge them. Keep a lockfile or generated file in the group of the change that produced it, and keep tests with the code they cover. A single hunk can also mix two reasons, and `references/patch-editing.md` explains how to split it.
+Group hunks by reason, not by file, because two hunks in one file often belong to different commits. Each group must build and pass tests on its own. If two groups only work together, merge them. Keep a lockfile or generated file in the group of the change that produced it, and keep tests with the code they cover. A single `@@` block can also mix two reasons (changes fewer than six unchanged lines apart merge into one hunk, so counting `@@` blocks undercounts logical changes): label each `-`/`+` pair inside it separately, and `references/patch-editing.md` explains how to split it. Never stage such a mixed hunk whole under one group's reason: the staged diff and the scratch-worktree check both compare the patch against itself, so an unknown change inside a kept hunk passes every check and lands in the known group's commit.
 
 Some changes need special handling:
 

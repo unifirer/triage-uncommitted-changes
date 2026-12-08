@@ -39,7 +39,7 @@ SKILL.md's decision step uses two folders: `.git/triage/unverified/` for a hunk 
 bash:
 
 ```
-t="$(git rev-parse --absolute-git-dir)/triage"; p="$t/unverified/<slug>.patch"
+t="$(git rev-parse --absolute-git-dir)/triage"; mkdir -p "$t/unverified" "$t/discarded"; p="$t/unverified/<slug>.patch"
 git diff <pf> --output="$p" -- "<path>"
 [ -s "$p" ] && git apply <af> -R --recount --check "$p" && echo "SAVED: $p" || echo "NOT SAVED: $p"
 ```
@@ -47,6 +47,7 @@ git diff <pf> --output="$p" -- "<path>"
 PowerShell:
 
 ```
+New-Item -ItemType Directory -Force -Path "$triage/unverified", "$triage/discarded" | Out-Null
 $p = "$triage/unverified/<slug>.patch"
 git diff @pf "--output=$p" -- "<path>"
 git apply @af -R --recount --check $p; $c = $LASTEXITCODE
@@ -60,7 +61,7 @@ The reverse `--check` proves the patch is the exact inverse of what is in the tr
 bash:
 
 ```
-t="$(git rev-parse --absolute-git-dir)/triage"; p="$t/unverified/<slug>.patch"; c="$t/unverified/<slug>.file"
+t="$(git rev-parse --absolute-git-dir)/triage"; mkdir -p "$t/unverified" "$t/discarded"; p="$t/unverified/<slug>.patch"; c="$t/unverified/<slug>.file"
 rm -f -- "$p"; git diff <pf> --no-index --output="$p" -- /dev/null "<file>"; rc=$?
 k=0; if [ ! -L "<file>" ]; then cp -p -- "<file>" "$c"; w=$(git hash-object --no-filters -- "<file>"); [ -n "$w" ] && [ "$w" = "$(git hash-object --no-filters -- "$c")" ] || k=1; fi
 [ "$rc" -le 1 ] && [ -s "$p" ] && [ "$k" = 0 ] && git apply <af> -R --recount --check "$p" && echo "SAVED: $p" || echo "NOT SAVED: $p"
@@ -69,6 +70,7 @@ k=0; if [ ! -L "<file>" ]; then cp -p -- "<file>" "$c"; w=$(git hash-object --no
 PowerShell:
 
 ```
+New-Item -ItemType Directory -Force -Path "$triage/unverified", "$triage/discarded" | Out-Null
 $p = "$triage/unverified/<slug>.patch"; $c = "$triage/unverified/<slug>.file"; $f = "$repo/<file>"
 Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue; git diff @pf --no-index "--output=$p" -- NUL "<file>"; $rc = $LASTEXITCODE
 git apply @af -R --recount --check $p; $a = $LASTEXITCODE
