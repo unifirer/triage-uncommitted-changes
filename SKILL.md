@@ -32,7 +32,7 @@ Placeholders:
 | `<pf>` | The patch flags `--binary --unified=3 --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --submodule=short`. Put them in every `git diff` that writes a patch file. In bash each block writes them out in full. A literal `<pf>` or a quoted `"$pf"` reaches git as one word and fails. |
 | `<af>` | The apply flag `--whitespace=nowarn`. Put it in every `git apply`. |
 
-Quote every path you substitute for a placeholder, and quote `<repo>`, `<backup>`, `<worktree>` and `$t` in bash: a path with a space otherwise splits into two arguments, and a redirect such as `> $t/status-before.txt` fails with "ambiguous redirect" before git runs. Never quote a flags block: in bash write the `<pf>` flags in full wherever a block shows `<pf>`, and in PowerShell splat the arrays with `@pf` and `@af` as below.
+Quote every path you substitute for a placeholder, and quote `<repo>`, `<backup>`, `<worktree>` and `$t` in bash: a path with a space otherwise splits into two arguments, and a redirect such as `> $t/status-before.txt` fails with "ambiguous redirect" before git runs. Never quote a flags block: in bash write the `<pf>` and `<af>` flags in full wherever a block shows them, and in PowerShell splat the arrays with `@pf` and `@af` as below.
 
 A user's git config can otherwise change what these commands write or stage:
 
@@ -85,7 +85,7 @@ function Get-PathHashes($dir, $quoted) {
   $i = 0
   while ($i -lt $names.Count) {
     $n = 0; $chars = 0
-    while ($i + $n -lt $names.Count -and $n -lt 100 -and $chars -lt 16000) { $chars += $names[$i + $n].Length + 3; $n++ }
+    while ($i + $n -lt $names.Count -and ($n -eq 0 -or ($n -lt 100 -and $chars -lt 16000))) { $chars += $names[$i + $n].Length + 3; $n++ }
     $batch = @($names[$i..($i + $n - 1)])
     $h = @(git -C $dir hash-object --no-filters -- @batch 2>$null)
     if ($LASTEXITCODE -eq 0 -and $h.Count -eq $n) { $h } else {

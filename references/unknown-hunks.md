@@ -55,13 +55,13 @@ if ($c -eq 0 -and (Test-Path -LiteralPath $p) -and (Get-Item -LiteralPath $p).Le
 
 The reverse `--check` proves the patch is the exact inverse of what is in the tree now, so it is a true copy of the hunk.
 
-**An untracked file.** No diff covers it, so build a new-file patch against the null device, and name the device the way the shell's git reads it: `/dev/null` in bash (Git Bash translates it) and `NUL` in PowerShell. PowerShell hands `git.exe` the text `/dev/null` as an ordinary path, so git appends the file name to it, fails with `Could not access '/dev/null/<file>'`, and leaves the patch path empty, so the block's size check ends it in `NOT SAVED`. `git diff --no-index` exits 1 when the files differ, which here means the patch was written, so treat 0 and 1 as success and anything higher as failure. A regular file also gets an exact copy, `<slug>.file`, beside the patch, and the block compares the copy's raw hash with the file's (`--no-filters`) before it prints `SAVED`. The reason is below the blocks.
+**An untracked file.** No diff covers it, so build a new-file patch against the null device, and name the device the way the shell's git reads it: `/dev/null` in bash (Git Bash translates it) and `NUL` in PowerShell. PowerShell hands `git.exe` the text `/dev/null` as an ordinary path, so git appends the file name to it, fails with `Could not access '/dev/null/<file>'`, and leaves the patch path empty, so the block's size check ends it in `NOT SAVED`. `git diff --no-index` exits 1 when the files differ, which here means the patch was written, but it also exits 1 when it errors, such as on a path it can't read, so 0 and 1 together can't tell a written patch from a failed command. The blocks therefore delete any stale patch at that path first, then require the new patch to be non-empty and to reverse-check. A regular file also gets an exact copy, `<slug>.file`, beside the patch, and the block compares the copy's raw hash with the file's (`--no-filters`) before it prints `SAVED`. The reason is below the blocks.
 
 bash:
 
 ```
 t="$(git rev-parse --absolute-git-dir)/triage"; p="$t/unverified/<slug>.patch"; c="$t/unverified/<slug>.file"
-git diff <pf> --no-index --output="$p" -- /dev/null "<file>"; rc=$?
+rm -f -- "$p"; git diff <pf> --no-index --output="$p" -- /dev/null "<file>"; rc=$?
 k=0; if [ ! -L "<file>" ]; then cp -p -- "<file>" "$c"; w=$(git hash-object --no-filters -- "<file>"); [ -n "$w" ] && [ "$w" = "$(git hash-object --no-filters -- "$c")" ] || k=1; fi
 [ "$rc" -le 1 ] && [ -s "$p" ] && [ "$k" = 0 ] && git apply <af> -R --recount --check "$p" && echo "SAVED: $p" || echo "NOT SAVED: $p"
 ```
@@ -70,7 +70,7 @@ PowerShell:
 
 ```
 $p = "$triage/unverified/<slug>.patch"; $c = "$triage/unverified/<slug>.file"; $f = "$repo/<file>"
-git diff @pf --no-index "--output=$p" -- NUL "<file>"; $rc = $LASTEXITCODE
+Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue; git diff @pf --no-index "--output=$p" -- NUL "<file>"; $rc = $LASTEXITCODE
 git apply @af -R --recount --check $p; $a = $LASTEXITCODE
 $k = $true
 if (-not ([IO.File]::GetAttributes($f) -band [IO.FileAttributes]::ReparsePoint)) {

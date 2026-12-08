@@ -185,10 +185,10 @@ bash:
 
 ```
 t="$(git rev-parse --absolute-git-dir)/triage"; bad=0; : > "$t/plan-check-gaps.txt"
-s=$(sed -n 's/^Branch: .* at \([0-9a-f]\{7,40\}\).*$/\1/p' "$t/plan.md" | head -n 1)
+s=$(sed -n 's/^Branch: .* at \([0-9a-f]\{4,40\}\).*$/\1/p' "$t/plan.md" | head -n 1)
 { [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD; } || { echo "plan.md has no start hash that is an ancestor of HEAD"; bad=1; }
 [ "$bad" = 1 ] || git log --format='%H %h %s' "$s..HEAD" > "$t/plan-check-commits.txt" || bad=1
-grep -oE 'commit: [0-9a-f]{7,40}' "$t/plan.md" | awk '{ print $2 }' > "$t/plan-check-hashes.txt"
+grep -oE 'commit: [0-9a-f]{4,40}' "$t/plan.md" | awk '{ print $2 }' > "$t/plan-check-hashes.txt"
 [ "$bad" = 1 ] || awk 'FILENAME == ARGV[1] { h[++n] = $0; next }
   { c[++m] = $1; sub(/^[^ ]* /, ""); l[m] = $0 }
   END {
@@ -203,7 +203,7 @@ PowerShell:
 ```
 $gaps = @(); $log = @()
 try { $plan = [IO.File]::ReadAllText("$triage/plan.md", [Text.Encoding]::UTF8) } catch { $plan = ''; $gaps += "plan.md: $_" }
-$start = [regex]::Match($plan, '(?m)^Branch: .* at ([0-9a-f]{7,40})').Groups[1].Value
+$start = [regex]::Match($plan, '(?m)^Branch: .* at ([0-9a-f]{4,40})').Groups[1].Value
 if (-not $start) { $gaps += 'plan.md has no start hash' }
 else {
   git merge-base --is-ancestor $start HEAD
@@ -211,7 +211,7 @@ else {
   else { $log = @(git log --format='%H %h %s' "$start..HEAD"); if ($LASTEXITCODE -ne 0) { $gaps += 'git log failed' } }
 }
 if ($gaps.Count -eq 0) {
-  $hashes = @([regex]::Matches($plan, 'commit: ([0-9a-f]{7,40})') | ForEach-Object { $_.Groups[1].Value })
+  $hashes = @([regex]::Matches($plan, 'commit: ([0-9a-f]{4,40})') | ForEach-Object { $_.Groups[1].Value })
   foreach ($l in $log) {
     $full = $l.Split(' ')[0]
     if (-not @($hashes | Where-Object { $full.StartsWith($_) })) { $gaps += 'commit not in plan.md: ' + $l.Substring($l.IndexOf(' ') + 1) }
