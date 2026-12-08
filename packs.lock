@@ -1,0 +1,16 @@
+schema = 1
+
+[packs."https://github.com/gastownhall/gascity-packs/tree/main/compound-engineering"]
+version = "0.1.1"
+commit = "390cac1a8a0478b6dfde603dae00a43ed9748d13"
+fetched = "2026-12-08T14:17:20Z"
+
+[packs."https://github.com/gastownhall/gascity/tree/main/examples/bd"]
+version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+commit = "2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+fetched = "2026-12-08T14:15:51Z"
+
+[packs."https://github.com/gastownhall/gascity/tree/main/internal/bootstrap/packs/core"]
+version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+commit = "2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+fetched = "2026-12-08T14:15:51Z"

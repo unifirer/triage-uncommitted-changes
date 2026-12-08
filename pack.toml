@@ -1,0 +1,19 @@
+[pack]
+  name = "triage-city"
+  version = ""
+  schema = 2
+
+[imports]
+  [imports.bd]
+    source = "https://github.com/gastownhall/gascity/tree/main/examples/bd"
+    version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+  [imports.compound-engineering]
+    source = "https://github.com/gastownhall/gascity-packs/tree/main/compound-engineering"
+    version = "^0.1"
+  [imports.core]
+    source = "https://github.com/gastownhall/gascity/tree/main/internal/bootstrap/packs/core"
+    version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+
+[[named_session]]
+  template = "mayor"
+  mode = "always"

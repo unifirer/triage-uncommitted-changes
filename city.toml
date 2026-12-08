@@ -1,0 +1,260 @@
+[workspace]
+provider = "jcode-muse-med"
+
+# --- Intelligence requirement: tiered muse-ember (user directive 2026-12-08) ---
+# One custom ACP provider per tier, all on the same upstream: Jcode in WSL,
+# OpenRouter (openrouter-free credentials), model meta/muse-ember-1.1:free.
+# Effort is NOT a gc carrier here: it is baked into the Jcode provider
+# profiles in the WSL ~/.jcode/config.toml (verified by probe, not inferred).
+#   profile tinsel-gc-high -> reasoning_effort "max"    (high tier)
+#   profile tinsel-gc-med  -> reasoning_effort "max"    (medium tier)
+#   profile tinsel-gc-low  -> reasoning_effort "medium" (low / simple tier)
+# Each preset points acp_command at a thin wrapper that sources the
+# openrouter-free env file and execs `jcode acp` with the tier profile, so
+# the launched process args carry the tier (check with `ps -eo args`).
+# NOTE: high and med currently resolve to the same model+effort; the split
+# is documentary and only becomes runtime-distinct if effort is retuned.
+[providers.jcode-muse-high]
+acp_command = "/tmp/jcode-triage-acp-high.sh"
+acp_args = []
+base = ""
+supports_acp = true
+prompt_mode = "none"
+path_check = "/usr/local/bin/jcode"
+env = { JCODE_NO_TELEMETRY = "1" }
+
+[providers.jcode-muse-med]
+acp_command = "/tmp/jcode-triage-acp-med.sh"
+acp_args = []
+base = ""
+supports_acp = true
+prompt_mode = "none"
+path_check = "/usr/local/bin/jcode"
+env = { JCODE_NO_TELEMETRY = "1" }
+
+[providers.jcode-muse-low]
+acp_command = "/tmp/jcode-triage-acp-low.sh"
+acp_args = []
+base = ""
+supports_acp = true
+prompt_mode = "none"
+path_check = "/usr/local/bin/jcode"
+env = { JCODE_NO_TELEMETRY = "1" }
+
+# [mail]
+# retention_ttl controls how long read messages are retained before purge.
+# 0 disables retention; use "168h" for 7 days.
+# "7d" is not a valid Go duration.
+# It also sets how long a read mail bead stays open before the nudge-mail
+# sweep closes it: unset keeps that sweep's own 60m default, while "0"
+# disables the close phase too, leaving read mail beads open.
+# retention_ttl = "0"
+
+[[rigs]]
+name = "triage"
+prefix = "triage"
+default_branch = "main"
+
+# --- Tiered muse-ember (user directive 2026-12-08): pack agents patched per-rig ---
+# Tier per agent is my inference from role shape (see the gascity-model-tiers
+# heuristic), marked in each comment. All tiers: meta/muse-ember-1.1:free on
+# openrouter-free via Jcode ACP at max effort (high, med) or medium (low).
+
+# --- Intelligence requirement: high (open adversarial review, no fixed checklist) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-adversarial-reviewer"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-agent-native-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-api-contract-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: high (architecture judgment, expensive to unwind) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-architecture-strategist"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: high (first stage shaping spec everything inherits) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-brainstorm"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: med (deterministic selection step, then synth) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-code-review-selector"
+provider = "jcode-muse-med"
+session = "acp"
+
+# --- Intelligence requirement: high (synthesises lanes into final go/no-go) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-code-review-synthesizer"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-coherence-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: med (structured transform of settled inputs) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-compound"
+provider = "jcode-muse-med"
+session = "acp"
+
+# --- Intelligence requirement: low (scoped-category adversarial review) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-correctness-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-data-migration-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (checklist verification gate) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-deployment-verification-agent"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: high (feasibility judgment call) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-feasibility-reviewer"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: low (narrowly scoped race-condition review) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-julik-frontend-races-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (search and report, bounded) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-learnings-researcher"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-maintainability-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-performance-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: high (produces the plan everything inherits) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-plan"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: high (synthesises review into final gate) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-plan-review-synthesizer"
+provider = "jcode-muse-high"
+session = "acp"
+
+# --- Intelligence requirement: med (scoped implementation work) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-pr-comment-resolver"
+provider = "jcode-muse-med"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-previous-comments-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (check against written standards) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-project-standards-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-reliability-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-scope-guardian-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-security-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-swift-ios-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: low (bounded review against existing criteria) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-testing-reviewer"
+provider = "jcode-muse-low"
+session = "acp"
+
+# --- Intelligence requirement: high (sole producer of the deliverable) ---
+[[patches.agent]]
+rig = "triage"
+name = "compound-engineering.ce-work"
+provider = "jcode-muse-high"
+session = "acp"
+
+[session.acp]
+handshake_timeout = "120s"
