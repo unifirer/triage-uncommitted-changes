@@ -107,22 +107,25 @@ bash:
 
 ```
 t="$(git rev-parse --absolute-git-dir)/triage"
-git diff <pf> --cached --output="$t/staged.patch"
-git worktree add --detach "<worktree>" HEAD
-git -C "<worktree>" apply <af> --index "$t/staged.patch" &&
-  a=$(git write-tree) && b=$(git -C "<worktree>" write-tree) && [ -n "$a" ] && [ "$a" = "$b" ] &&
-  echo "SAME: the patch rebuilds exactly what will be committed" || echo "DIFFERENT: do not commit this group"
+ok=1
+git diff <pf> --cached --output="$t/staged.patch" || ok=0
+git worktree add --detach "<worktree>" HEAD || ok=0
+if [ "$ok" = 1 ] && git -C "<worktree>" apply <af> --index "$t/staged.patch" &&
+  a=$(git write-tree) && b=$(git -C "<worktree>" write-tree) && [ -n "$a" ] && [ "$a" = "$b" ]; then
+  echo "SAME: the patch rebuilds exactly what will be committed"
+else echo "DIFFERENT: do not commit this group"; fi
 ```
 
 PowerShell:
 
 ```
-git diff @pf --cached "--output=$triage/staged.patch"
-git worktree add --detach "$worktree" HEAD
-git -C "$worktree" apply @af --index "$triage/staged.patch"; $a = $LASTEXITCODE
+$ok = $true
+git diff @pf --cached "--output=$triage/staged.patch"; if ($LASTEXITCODE -ne 0) { $ok = $false }
+git worktree add --detach "$worktree" HEAD; if ($LASTEXITCODE -ne 0) { $ok = $false }
+if ($ok) { git -C "$worktree" apply @af --index "$triage/staged.patch"; $a = $LASTEXITCODE } else { $a = 1 }
 $main = git write-tree; $m = $LASTEXITCODE
 $wt = git -C "$worktree" write-tree; $w = $LASTEXITCODE
-if ($a -eq 0 -and $m -eq 0 -and $w -eq 0 -and $main -and $main -eq $wt) { "SAME: the patch rebuilds exactly what will be committed" } else { "DIFFERENT: do not commit this group" }
+if ($ok -and $a -eq 0 -and $m -eq 0 -and $w -eq 0 -and $main -and $main -eq $wt) { "SAME: the patch rebuilds exactly what will be committed" } else { "DIFFERENT: do not commit this group" }
 ```
 
 `<worktree>` is an absolute path beside the repo, set up in SKILL.md. Read the verdict before running the tests, and don't go on after DIFFERENT.
@@ -131,7 +134,7 @@ Apply with `--index`, not plain `git apply`. A plain apply changes only the file
 
 `<pf>` includes `--binary`, and it stays even when you think the group has no binary files. Without it, any binary file in the staged diff makes the apply fail with "cannot apply binary patch ... without full index line."
 
-Use absolute paths for both the worktree and the patch. `git -C` changes directory before git runs, so a relative path to the patch resolves inside the worktree, where the patch doesn't exist, and the apply fails. A relative worktree path such as `../<name>-triage-check` is only right while the current directory is the repo root, so it breaks as soon as something changes directory.
+Use absolute paths for both the worktree and the patch, and derive `$t` from `--absolute-git-dir` in the same block (never a literal `.git/triage` or a relative `$t` such as `.git/triage` assigned by hand). `git -C` changes directory before git runs, so a relative path to the patch resolves inside the worktree, where the patch doesn't exist, and the apply fails with `can't open patch` and the block prints `DIFFERENT` for a sound group. A relative worktree path such as `../<name>-triage-check` is only right while the current directory is the repo root, so it breaks as soon as something changes directory. In testing, setting `t=.git/triage` in this block reproduced exactly that failure while the `--absolute-git-dir` form printed `SAME`.
 
 Run the project's tests inside the worktree. It lacks the untracked and ignored files the project needs, such as virtual environments and local config, so copy in whatever the tests require, or the results may mislead. If the project has no tests, review the staged diff instead. If the full suite is too slow to run for every group, run the tests that cover the group's code and say so in the report, rather than presenting a subset as the full suite. A copied-in or leftover `__pycache__` (or any other bytecode cache) can mask the patch: Python may keep running stale bytecode whose timestamp still matches, so the test reports the old behavior. Delete bytecode caches in the worktree before the baseline run and again before the patched run, or run the interpreter with `-B` or `PYTHONDONTWRITEBYTECODE=1`. The same applies to any build cache the test command reuses without checking source timestamps.
 

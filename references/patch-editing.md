@@ -19,7 +19,7 @@ Edit the patch so it keeps only this group's hunks. Delete the other `@@` blocks
 
 **Mode lines.** If the file's header has `old mode` and `new mode` lines, the mode change travels with the header. Delete those two lines from every patch except the one for the group that owns the mode change, or the first group to stage that file will commit it. A header with only the mode lines and no hunks stages the mode change by itself, and `git apply --cached` does it under either `core.filemode` setting. With `core.filemode=false`, an unstaged mode change doesn't appear in `git diff` at all, so take the header from `original-staged.patch`, where a pre-staged one is recorded. Keeping only the `diff --git`, `old mode` and `new mode` lines of the file's header is enough. `git update-index --cacheinfo`, in `references/committing-groups.md`, does the same without a patch, and without staging any content.
 
-**No-newline marker.** A line reading `\ No newline at end of file` belongs to the line above it. When you delete a `+` line, delete its marker too. When you turn a `-` line into context, keep its marker. If a hunk at the end of a file gets confusing, stage it whole or report it rather than guess. **The patch file itself must end with a newline.** When you write a hand-edited patch, make sure its last line ends in LF; without it `git apply` fails with "patch with only garbage" (exit 128) on a mode-only patch that has no hunks, and can misread the last line of a hunk patch. In PowerShell, join lines and add a trailing LF if one is missing, and in bash ensure the final line is terminated before applying.
+**No-newline marker.** A line reading `\ No newline at end of file` belongs to the line above it. When you delete a `+` line, delete its marker too. When you turn a `-` line into context, keep its marker. If a hunk at the end of a file gets confusing, stage it whole or report it rather than guess. **The patch file itself must end with a newline.** When you write a hand-edited patch, make sure its last line ends in LF; without it `git apply` fails with "patch with only garbage" (exit 128) on a mode-only patch that has no hunks, and can misread the last line of a hunk patch. In PowerShell, join lines and add a trailing LF if one is missing, and in bash ensure the final line is terminated before applying. **And it must not end with a blank line.** A single empty line after the last hunk line makes `git apply` fail with "patch does not apply" (it reads the blank line as a context line the hunk did not declare) even though `git apply --stat` parses the patch fine, and the error names the whole hunk context, so it looks like a context mismatch. Both shells can add one: an editor that appends a newline after the terminating LF adds a blank line, and so does `printf '\n' >> patch` used to add the terminating LF above. Trim trailing empty lines so the file ends with the last patch line plus exactly one LF; no `git apply` flag tolerates that blank line.
 
 ## 3. Split a single hunk that mixes two reasons
 
@@ -51,7 +51,7 @@ becomes:
  d
 ```
 
-Use `--recount` on every `git apply` call for a hand-edited patch, including `--check`. A `-`/`+` pair edit leaves the line counts alone, but deleting a lone `+` or `-` line changes them, and without `--recount` git stops with "corrupt patch." Run `git apply <af> --cached --recount --check` after every edit, so a mangled patch fails before anything is staged.
+Use `--recount` on every `git apply <af>` call for a hand-edited patch, including `--check`. A `-`/`+` pair edit leaves the line counts alone, but deleting a lone `+` or `-` line changes them, and without `--recount` git stops with "corrupt patch." Run `git apply <af> --cached --recount --check` after every edit, so a mangled patch fails before anything is staged.
 
 ## 4. Save the patch with the right line endings
 
@@ -97,6 +97,7 @@ If something unrelated is staged, unstage it with `git restore --staged -- <file
 ## Mistakes that pass the checks or fail confusingly
 
 - Trusting `git apply --check` to prove a hand-edited hunk landed in the right place. It only proves the hunk applies somewhere.
+- Ending a hand-edited patch with a blank line (an editor newline after the terminating LF, or a `printf` used to add that LF). `git apply` then fails with "patch does not apply" naming the whole hunk, `git apply --stat` still parses, and no flag tolerates it. End the file with the last patch line plus exactly one LF.
 - Leaving a kept hunk's `+` start number stale after deleting hunks above it. On repeated lines the hunk can land on the wrong copy, and `--check` passes, with or without an offset line.
 - Converting one change of an adjacent run in place. Git stages the lines in the wrong order without any error.
 - Leaving `old mode` and `new mode` lines in every patch for a file, so the first group to touch it commits the mode change.

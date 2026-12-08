@@ -64,7 +64,12 @@ bash:
 ```
 t="$(git -C "<repo>" rev-parse --absolute-git-dir)/triage"
 mkdir -p "$t"
-{ git -C "<repo>" status --short -uall | grep -vE '(node_modules|\.venv|__pycache__)/' > "$t/check-repo-status.txt"; git -C "<backup>" status --short -uall | grep -vE '(node_modules|\.venv|__pycache__)/' > "$t/check-backup-status.txt"; diff "$t/check-repo-status.txt" "$t/check-backup-status.txt"; } && echo match || echo MISMATCH
+ok=1
+git -C "<repo>" status --short -uall > "$t/check-repo-raw.txt" || ok=0
+git -C "<backup>" status --short -uall > "$t/check-backup-raw.txt" || ok=0
+grep -vE '(node_modules|\.venv|__pycache__)/' "$t/check-repo-raw.txt" > "$t/check-repo-status.txt"; g=$?; [ $g -eq 0 ] || [ $g -eq 1 ] || ok=0
+grep -vE '(node_modules|\.venv|__pycache__)/' "$t/check-backup-raw.txt" > "$t/check-backup-status.txt"; g=$?; [ $g -eq 0 ] || [ $g -eq 1 ] || ok=0
+{ [ "$ok" = 1 ] && diff "$t/check-repo-status.txt" "$t/check-backup-status.txt"; } && echo match || echo MISMATCH
 ```
 
 PowerShell:
@@ -72,8 +77,10 @@ PowerShell:
 ```
 $skipStatus = '(node_modules|\.venv|__pycache__)/'
 $repoStatus = @(git -C $repo status --short -uall | Where-Object { $_ -notmatch $skipStatus })
+$repoOk = ($LASTEXITCODE -eq 0)
 $backupStatus = @(git -C $backup status --short -uall | Where-Object { $_ -notmatch $skipStatus })
-if (-not (Compare-Object -CaseSensitive $repoStatus $backupStatus)) { "match" } else { "MISMATCH" }
+$backupOk = ($LASTEXITCODE -eq 0)
+if ($repoOk -and $backupOk -and -not (Compare-Object -CaseSensitive $repoStatus $backupStatus)) { "match" } else { "MISMATCH" }
 ```
 
 **2. Tracked changes match.** Write the unstaged and staged diff of each tree into the triage directory (`.git/triage/` in a normal repo, and the blocks work it out from `git rev-parse --absolute-git-dir` because a linked worktree and a submodule have a `.git` file instead of a folder), then compare the pairs. The `--output` paths are absolute because `git -C` changes directory before git runs. The folder is created here, and the recording step below reuses it.
@@ -83,26 +90,28 @@ bash:
 ```
 t="$(git -C "<repo>" rev-parse --absolute-git-dir)/triage"
 mkdir -p "$t"
-git -C "<repo>" diff <pf> --output="$t/check-repo.patch"
-git -C "<backup>" diff <pf> --output="$t/check-backup.patch"
-git -C "<repo>" diff <pf> --cached --output="$t/check-repo-staged.patch"
-git -C "<backup>" diff <pf> --cached --output="$t/check-backup-staged.patch"
-git diff --no-index --quiet "$t/check-repo.patch" "$t/check-backup.patch" && git diff --no-index --quiet "$t/check-repo-staged.patch" "$t/check-backup-staged.patch" && echo match || echo MISMATCH
+ok=1
+git -C "<repo>" diff <pf> --output="$t/check-repo.patch" || ok=0
+git -C "<backup>" diff <pf> --output="$t/check-backup.patch" || ok=0
+git -C "<repo>" diff <pf> --cached --output="$t/check-repo-staged.patch" || ok=0
+git -C "<backup>" diff <pf> --cached --output="$t/check-backup-staged.patch" || ok=0
+{ [ "$ok" = 1 ] && git diff --no-index --quiet "$t/check-repo.patch" "$t/check-backup.patch" && git diff --no-index --quiet "$t/check-repo-staged.patch" "$t/check-backup-staged.patch"; } && echo match || echo MISMATCH
 ```
 
 PowerShell:
 
 ```
 New-Item -ItemType Directory -Force -Path "$triage" | Out-Null
-git -C "$repo" diff @pf "--output=$triage/check-repo.patch"
-git -C "$backup" diff @pf "--output=$triage/check-backup.patch"
-git -C "$repo" diff @pf --cached "--output=$triage/check-repo-staged.patch"
-git -C "$backup" diff @pf --cached "--output=$triage/check-backup-staged.patch"
+$fail = $false
+git -C "$repo" diff @pf "--output=$triage/check-repo.patch"; if ($LASTEXITCODE -ne 0) { $fail = $true }
+git -C "$backup" diff @pf "--output=$triage/check-backup.patch"; if ($LASTEXITCODE -ne 0) { $fail = $true }
+git -C "$repo" diff @pf --cached "--output=$triage/check-repo-staged.patch"; if ($LASTEXITCODE -ne 0) { $fail = $true }
+git -C "$backup" diff @pf --cached "--output=$triage/check-backup-staged.patch"; if ($LASTEXITCODE -ne 0) { $fail = $true }
 git diff --no-index --quiet "$triage/check-repo.patch" "$triage/check-backup.patch"
 $u = $LASTEXITCODE
 git diff --no-index --quiet "$triage/check-repo-staged.patch" "$triage/check-backup-staged.patch"
 $s = $LASTEXITCODE
-if ($u -eq 0 -and $s -eq 0) { "match" } else { "MISMATCH" }
+if (-not $fail -and $u -eq 0 -and $s -eq 0) { "match" } else { "MISMATCH" }
 ```
 
 **3. Untracked and ignored files match by content.** `git ls-files -o` with no exclude option lists everything git doesn't track, ignored files included. Hash each file on both sides and compare the lists, skipping the folders left out of the copy.
@@ -114,7 +123,8 @@ t="$(git -C "<repo>" rev-parse --absolute-git-dir)/triage"
 F='(^"?|/)(node_modules|\.venv|__pycache__)/'
 sums() {
   git -C "$1" -c core.quotepath=true ls-files -o > "$t/check-all.txt" || return 1
-  grep -vE "$F" "$t/check-all.txt" | awk '!/\/$|^".*\/"$/' > "$t/check-paths.txt"
+  g=$(grep -vE "$F" "$t/check-all.txt" | awk '!/\/$|^".*\/"$/' > "$t/check-paths.txt"; printf '%s' "${PIPESTATUS[*]}")
+  [ "$g" = "0 0" ] || [ "$g" = "1 0" ] || return 1
   git -C "$1" hash-object --no-filters --stdin-paths < "$t/check-paths.txt" > "$t/check-hashes.txt" ||
     while IFS= read -r p; do printf '%s\n' "$p" | git -C "$1" hash-object --no-filters --stdin-paths || echo unreadable; done < "$t/check-paths.txt" > "$t/check-hashes.txt"
   [ "$(wc -l < "$t/check-hashes.txt")" -eq "$(wc -l < "$t/check-paths.txt")" ] || return 1
@@ -128,7 +138,7 @@ if sums "<repo>" > "$t/check-repo-files.txt" && sums "<backup>" > "$t/check-back
 
 `t` must point at a folder that exists before either `sums` call writes there, so create it first if check 2 has not run yet, for example with `mkdir -p "$t"`. Without it the first redirect fails, `sums` returns failure, and the block prints `MISMATCH` for a copy that is fine.
 
-Bash hashes each side's whole list with one `git hash-object --stdin-paths` call and reads git's quoted paths, and PowerShell passes the real names to git in batches (see "Record the state" for why). A side that git couldn't list, that hashed fewer files than it listed, or where git can't hash the repository's HEAD file (the self-test described under "Record the state") fails the whole check and prints `MISMATCH`, so two empty lists, or two lists of nothing but failures, can't compare equal. A file git can't read, such as a dangling symlink, gets `unreadable` in place of its hash on each side, so it compares by name only. The skip pattern matches the excluded names at any depth, including inside a quoted path. The PowerShell block calls `Get-PathHashes` from SKILL.md, for the reason given under "Record the state".
+Bash hashes each side's whole list with one `git hash-object --stdin-paths` call and reads git's quoted paths, and PowerShell passes the real names to git in batches (see "Record the state" for why). A side that git couldn't list, that hashed fewer files than it listed, where git can't hash the repository's HEAD file (the self-test described under "Record the state"), or where the skip filter itself fails (`grep` exits 2 on an unreadable list, so both sides would hash empty lists and compare equal) fails the whole check and prints `MISMATCH`, so two empty lists, or two lists of nothing but failures, can't compare equal. The filter line reads `PIPESTATUS` because a pipeline reports only its last command's status: `grep` may select nothing (exit 1, the normal case when no excluded folder is present) while `awk` still succeeds, and only an exit of 2 or more from either stage is a failure. A file git can't read, such as a dangling symlink, gets `unreadable` in place of its hash on each side, so it compares by name only. The skip pattern matches the excluded names at any depth, including inside a quoted path. The PowerShell block calls `Get-PathHashes` from SKILL.md, for the reason given under "Record the state".
 
 PowerShell:
 
@@ -149,6 +159,8 @@ try {
 ```
 
 Hashing reads every untracked and ignored file. If the size check above showed large data, compare sizes instead (`wc -c` in bash, `.Length` from `Get-Item -LiteralPath` in PowerShell), taking the raw paths from `git -c core.quotepath=off ls-files -o`, and say in the report that the check was by size, not content.
+
+A check that prints `MISMATCH` naming only live runtime files is often not a bad copy. Files that a running tool rewrites on its own (Beads/Dolt logs and lock state under `.beads/`, `.gc/` logs, dev-server output) differ between the copy and the repo because both sides kept being written after the copy. Ask any writer to pause (see "Before you start" in SKILL.md), and if it cannot, re-copy just the differing files or re-run the check; a five-minute-old copy of an actively written log will differ from the live one. Do not proceed on a `MISMATCH` that names an ordinary source, untracked, or ignored file: that is exactly what the check exists to catch, and the backup is the only copy of those files.
 
 If any check fails, fix the copy before going on.
 
@@ -194,8 +206,8 @@ done < "$t/stale-entries.txt"
 PowerShell:
 
 ```
-$st = @(git -c core.quotepath=true status --short -uall | Where-Object { $_ -notmatch '^(\?\?|!!)' } | ForEach-Object { $line = $_.Substring(3); if ($line -match '^("(?:\\.|[^"\\])*") -> (.+)$') { $matches[1]; $matches[2] } elseif ($line -match '^([^\s"]\S*) -> (.+)$') { $matches[1]; $matches[2] } else { $line } } | ForEach-Object { $_.Trim('"') })
-$df = @(@(git -c core.quotepath=true diff --no-renames --name-only) + @(git -c core.quotepath=true diff --cached --no-renames --name-only) | ForEach-Object { $_.Trim('"') })
+$st = @(git -c core.quotepath=true status --short -uall | Where-Object { $_ -notmatch '^(\?\?|!!)' } | ForEach-Object { $line = $_.Substring(3); if ($line -match '^("(?:\\.|[^"\\])*") -> (.+)$') { $matches[1]; $matches[2] } elseif ($line -match '^([^\s"]\S*) -> (.+)$') { $matches[1]; $matches[2] } else { $line } } | ForEach-Object { if ($_.Length -ge 2 -and $_.StartsWith('"') -and $_.EndsWith('"')) { $_.Substring(1, $_.Length - 2) } else { $_ } })
+$df = @(@(git -c core.quotepath=true diff --no-renames --name-only) + @(git -c core.quotepath=true diff --cached --no-renames --name-only) | ForEach-Object { if ($_.Length -ge 2 -and $_.StartsWith('"') -and $_.EndsWith('"')) { $_.Substring(1, $_.Length - 2) } else { $_ } })
 $none = $true
 foreach ($p in @($st | Where-Object { $_ -cnotin $df })) {
   $none = $false
@@ -205,7 +217,7 @@ foreach ($p in @($st | Where-Object { $_ -cnotin $df })) {
 if ($none) { "none: every changed path in status has a diff" }
 ```
 
-The block compares names, so it drops the quotes that status puts around a name with a space and that a diff doesn't. It uses `--no-renames` so that both halves of a staged rename appear on the diff side, and it skips untracked and ignored entries, which have no diff by nature. Both shells read `git status` live rather than `status-before.txt`, because the inventory runs before "Record the state" writes that file, and a check that read it here would find nothing and report every path as checked. Splitting a status line into paths is quote-aware: when the first half is quoted, the splitter scans to its closing quote (honouring `\` escapes) and then expects ` -> `, so a mixed pair such as `R  "a b.txt" -> plain.txt`, where only one half needs quotes, still gives two paths; an unquoted pair splits on the first ` -> `; anything else is one path, because a path that itself contains ` -> ` is quoted by status and must stay one path, not two phantom ones.
+The block compares names, so it drops the opening and closing quote only when a name is wrapped in both (PowerShell checks `StartsWith` and `EndsWith` before stripping those two characters; it does not trim every quote character at either end, which would also strip a real quote that is part of an unquoted-looking name). Both shells drop the quotes that status puts around a name with a space and that a diff doesn't. It uses `--no-renames` so that both halves of a staged rename appear on the diff side, and it skips untracked and ignored entries, which have no diff by nature. Both shells read `git status` live rather than `status-before.txt`, because the inventory runs before "Record the state" writes that file, and a check that read it here would find nothing and report every path as checked. Splitting a status line into paths is quote-aware: when the first half is quoted, the splitter scans to its closing quote (honouring `\` escapes) and then expects ` -> `, so a mixed pair such as `R  "a b.txt" -> plain.txt`, where only one half needs quotes, still gives two paths; an unquoted pair splits on the first ` -> `; anything else is one path, because a path that itself contains ` -> ` is quoted by status and must stay one path, not two phantom ones.
 
 Each one covers something the others miss:
 
