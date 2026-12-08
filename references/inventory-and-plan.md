@@ -16,7 +16,7 @@ Copy the repository to a sibling folder in `<parent>`, with a timestamp in its n
 $backup = Join-Path $parent "$name-backup-$(Get-Date -Format 'yyyyMMdd-HHmm')"
 ```
 
-Include `.git` and every ignored file, such as `.env` files, local settings, and local data, because these often can't be regenerated. Leave out only dependency and build output that tools can recreate. Patches cover only tracked files, so this copy is the only safety net for untracked and ignored files.
+Include `.git` and every ignored file, such as `.env` files, local settings, and local data, because these often can't be regenerated. Leave out only dependency and build output that tools can recreate. Patches cover only tracked files, so this copy is the only safety net for untracked and ignored files. The three commands below leave out `node_modules`, `.venv` and `__pycache__` wherever they occur, and the checks below skip those same folders, so a backup made with the commands as written never holds them, and never claims to. If the project regenerates other folders, add excludes for them in the copy command and in check 3 in the same step, so check 3 still prints `match`.
 
 If the repo holds large data such as audio, model weights, or datasets, check the size first and tell the user before copying:
 
@@ -51,24 +51,29 @@ mkdir -p "<backup>" && tar -C "<repo>" --exclude=node_modules --exclude=.venv --
 
 A pipeline reports only the second `tar`'s status, so a copy whose first `tar` failed partway can still exit 0. The three checks below, not the exit status, are what confirm the copy.
 
-If the project regenerates other folders, add excludes for them, but only after confirming they're generated. Robocopy exit codes 0 through 7 mean success, so an exit code of 1 is a good result. In PowerShell, check `$LASTEXITCODE -lt 8` right after the command.
+If the project regenerates other folders, add excludes for them, but only after confirming they're generated (and add the same names to check 3's skip pattern, as above). Robocopy exit codes 0 through 7 mean success, so an exit code of 1 is a good result. In PowerShell, check `$LASTEXITCODE -lt 8` right after the command.
 
 ### Confirm the copy
 
-Confirm the copy by content, not only by listing. Status and path lists can't see a file whose contents differ, such as an `.env` that exists on both sides with different values, and the backup is the only copy of the untracked and ignored files. Run all three checks. Each must print `match`.
+Confirm the copy by content, not only by listing. Status and path lists can't see a file whose contents differ, such as an `.env` that exists on both sides with different values, and the backup is the only copy of the untracked and ignored files. Run all three checks in order. Each must print `match`. Check 1 and check 2 create the triage folder, and check 3 writes into it, so run check 3 after one of them (or create the folder yourself) or its first redirect fails and it prints `MISMATCH` for a sound copy.
 
-**1. Status matches.** `-uall` lists every file inside untracked folders, which plain `status --short` folds into one line.
+**1. Status matches.** `-uall` lists every file inside untracked folders, which plain `status --short` folds into one line. The backup copy deliberately leaves out `node_modules`, `.venv` and `__pycache__`, so the blocks below drop status lines for those folders before comparing. A folder named here only produces a difference when it holds a file git reports, so the check passes on a repo without one and on a folder git ignores outright.
 
 bash:
 
 ```
-diff <(git -C "<repo>" status --short -uall) <(git -C "<backup>" status --short -uall) && echo match || echo MISMATCH
+t="$(git -C "<repo>" rev-parse --absolute-git-dir)/triage"
+mkdir -p "$t"
+{ git -C "<repo>" status --short -uall | grep -vE '(node_modules|\.venv|__pycache__)/' > "$t/check-repo-status.txt"; git -C "<backup>" status --short -uall | grep -vE '(node_modules|\.venv|__pycache__)/' > "$t/check-backup-status.txt"; diff "$t/check-repo-status.txt" "$t/check-backup-status.txt"; } && echo match || echo MISMATCH
 ```
 
 PowerShell:
 
 ```
-if (-not (Compare-Object -CaseSensitive @(git -C $repo status --short -uall) @(git -C $backup status --short -uall))) { "match" } else { "MISMATCH" }
+$skipStatus = '(node_modules|\.venv|__pycache__)/'
+$repoStatus = @(git -C $repo status --short -uall | Where-Object { $_ -notmatch $skipStatus })
+$backupStatus = @(git -C $backup status --short -uall | Where-Object { $_ -notmatch $skipStatus })
+if (-not (Compare-Object -CaseSensitive $repoStatus $backupStatus)) { "match" } else { "MISMATCH" }
 ```
 
 **2. Tracked changes match.** Write the unstaged and staged diff of each tree into the triage directory (`.git/triage/` in a normal repo, and the blocks work it out from `git rev-parse --absolute-git-dir` because a linked worktree and a submodule have a `.git` file instead of a folder), then compare the pairs. The `--output` paths are absolute because `git -C` changes directory before git runs. The folder is created here, and the recording step below reuses it.
@@ -120,6 +125,8 @@ sums() {
 }
 if sums "<repo>" > "$t/check-repo-files.txt" && sums "<backup>" > "$t/check-backup-files.txt" && diff "$t/check-repo-files.txt" "$t/check-backup-files.txt"; then echo match; else echo MISMATCH; fi
 ```
+
+`t` must point at a folder that exists before either `sums` call writes there, so create it first if check 2 has not run yet, for example with `mkdir -p "$t"`. Without it the first redirect fails, `sums` returns failure, and the block prints `MISMATCH` for a copy that is fine.
 
 Bash hashes each side's whole list with one `git hash-object --stdin-paths` call and reads git's quoted paths, and PowerShell passes the real names to git in batches (see "Record the state" for why). A side that git couldn't list, that hashed fewer files than it listed, or where git can't hash the repository's HEAD file (the self-test described under "Record the state") fails the whole check and prints `MISMATCH`, so two empty lists, or two lists of nothing but failures, can't compare equal. A file git can't read, such as a dangling symlink, gets `unreadable` in place of its hash on each side, so it compares by name only. The skip pattern matches the excluded names at any depth, including inside a quoted path. The PowerShell block calls `Get-PathHashes` from SKILL.md, for the reason given under "Record the state".
 
